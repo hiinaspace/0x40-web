@@ -20,6 +20,8 @@ const defaultSettings: SettingsData = {
   load: true,
   // Debug, play first song automatically?
   autoplay: true,
+  // If true, chart beat processing is disabled and visuals are event-driven
+  live: false,
   // If true, defaults passed in initialiser override locally saved
   overwriteLocal: false,
   // If set, will attempt to play the named song first
@@ -160,6 +162,7 @@ export type SettingsData = {
   respackPath: string;
   load: boolean;
   autoplay: boolean;
+  live: boolean;
   overwriteLocal: boolean;
   firstSong: string | null;
   firstImage: string | null;
@@ -223,8 +226,13 @@ function getQuerySettings(settings: SettingsData) {
       // alias for firstSong
       results.firstSong = val;
     } else {
+      const key = pair[0] as keyof SettingsData;
+      if (typeof defaultSettings[key] === "boolean") {
+        val = val === "true" || val === "1";
+      } else if (val === "true" || val === "false") {
+        val = val == "true";
+      }
       // since we can set ephemeral variables this way
-      if (val === "true" || val === "false") val = val == "true";
       (<any>results)[pair[0]] = val;
     }
   }

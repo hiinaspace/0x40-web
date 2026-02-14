@@ -21,6 +21,7 @@ import SoundManager from "./SoundManager";
 import { HuesImage, HuesSong } from "./ResourcePack.svelte";
 import EventListener from "./EventListener";
 import HuesInfo from "./HuesInfo.svelte";
+import LiveController from "./LiveController";
 
 import "string_score";
 
@@ -189,6 +190,10 @@ export class HuesCore extends EventListener<CoreEvents> {
 
   settings: SettingsDataWithUpdate;
   root: HTMLElement;
+  liveMode: boolean;
+  liveEnergy: number;
+  liveController: LiveController;
+  liveWasMuted: boolean;
 
   window: HuesWindow;
   soundManager: SoundManager;
@@ -238,6 +243,10 @@ export class HuesCore extends EventListener<CoreEvents> {
     this.uiArray = [];
 
     this.settings = makeSettings(defaults);
+    this.liveMode = false;
+    this.liveEnergy = 0.5;
+    this.liveController = new LiveController(this);
+    this.liveWasMuted = false;
 
     // What's our root element?
     if (!this.settings.root) {
@@ -386,6 +395,7 @@ export class HuesCore extends EventListener<CoreEvents> {
         this.settingsUpdated();
       };
       this.settingsUpdated();
+      this.setLiveMode(this.settings.live);
       this.setColour(this.colourIndex);
       this.animationLoop();
 
@@ -524,7 +534,7 @@ export class HuesCore extends EventListener<CoreEvents> {
     }
     for (
       let beatTime = this.beatIndex * this.getBeatLength();
-      beatTime < now;
+      !this.liveMode && beatTime < now;
       beatTime = ++this.beatIndex * this.getBeatLength()
     ) {
       this.callEventListeners(
@@ -921,6 +931,93 @@ export class HuesCore extends EventListener<CoreEvents> {
     this.callEventListeners("newcolour", colour, isFade);
   }
 
+  setLiveMode(enabled: boolean) {
+    const next = Boolean(enabled);
+    if (this.liveMode === next) {
+      return;
+    }
+
+    if (next) {
+      this.liveWasMuted = this.soundManager.mute;
+      this.soundManager.setMute(true);
+    }
+
+    this.liveMode = next;
+    this.settings.live = next;
+    if (this.renderer) {
+      const scalar = 0.4 + this.liveEnergy * 1.8;
+      this.renderer.setLiveEnergy(this.liveMode ? scalar : 1);
+    }
+    if (this.liveMode) {
+      this.liveController.enable();
+    } else {
+      this.liveController.disable();
+      if (!this.liveWasMuted) {
+        this.soundManager.setMute(false);
+      }
+      if (this.renderer && this.currentSong) {
+        this.recalcBeatIndex();
+        this.callEventListeners(
+          "beatstring",
+          this.getBeatString(),
+          this.getBeatIndex(),
+        );
+      }
+      this.liveWasMuted = false;
+    }
+  }
+
+  toggleLiveMode() {
+    this.setLiveMode(!this.liveMode);
+  }
+
+  triggerBeat(strength: number = 1) {
+    const bank = 0;
+    this.beater("x", bank);
+    this.renderer.doXBlur(bank);
+
+    const beatLength = this.getBeatLength();
+    const safeBeatLength = beatLength > 0 ? beatLength : 0.25;
+    const flashScale = Math.max(0.2, Math.min(2, strength));
+    this.renderer.doShortBlackout(safeBeatLength / flashScale, true, bank);
+  }
+
+  nextPalette() {
+    const sets: SettingsData["colourSet"][] = ["normal", "pastel", "v4.20"];
+    const index = sets.indexOf(this.settings.colourSet);
+    const next = (index + 1 + sets.length) % sets.length;
+    this.settings.colourSet = sets[next];
+    this.setColour(this.randomColourIndex());
+  }
+
+  nextSilhouette() {
+    this.nextImage();
+  }
+
+  setEnergy(x: number) {
+    this.liveEnergy = Math.max(0, Math.min(1, x));
+    const scalar = 0.4 + this.liveEnergy * 1.8;
+    if (this.renderer) {
+      this.renderer.setLiveEnergy(this.liveMode ? scalar : 1);
+    }
+  }
+
+  randomizeLiveParams() {
+    const sets: SettingsData["colourSet"][] = ["normal", "pastel", "v4.20"];
+    const palette = Math.floor(Math.random() * sets.length);
+    this.settings.colourSet = sets[palette];
+
+    if (this.resourceManager.enabledImages.length) {
+      this.setIsFullAuto(false);
+      this.setImage(
+        Math.floor(Math.random() * this.resourceManager.enabledImages.length),
+      );
+    }
+
+    this.setEnergy(0.2 + Math.random() * 0.7);
+    this.setColour(this.randomColourIndex());
+  }
+
   getBeat(index: number, bank: number) {
     let song = this.currentSong!;
     if (index < 0) {
@@ -1258,6 +1355,37 @@ export class HuesCore extends EventListener<CoreEvents> {
   }
 
   keyHandler(key: string) {
+    if (key == "v") {
+      this.toggleLiveMode();
+      return false;
+    }
+
+    if (this.liveMode) {
+      switch (key) {
+        case " ":
+          this.triggerBeat(0.8 + this.liveEnergy * 1.2);
+          break;
+        case "c":
+          this.nextPalette();
+          break;
+        case "s":
+          this.nextSilhouette();
+          break;
+        case "r":
+          this.randomizeLiveParams();
+          break;
+        case "-":
+          this.setEnergy(this.liveEnergy - 0.05);
+          break;
+        case "=":
+          this.setEnergy(this.liveEnergy + 0.05);
+          break;
+        default:
+          return true;
+      }
+      return false;
+    }
+
     switch (key) {
       case "ArrowLeft":
         this.previousImage();

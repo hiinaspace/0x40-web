@@ -309,6 +309,7 @@ export default class HuesRender {
   trippyStart: [number?, number?]; // x, y
   trippyRadii: [number?, number?]; // x, y
   trippyOn: boolean;
+  liveEnergy: number;
 
   blackoutBank?: number;
   blackoutColour: number; // for the whiteout case we must store this
@@ -380,6 +381,7 @@ export default class HuesRender {
     this.trippyRadii = [undefined, undefined]; // x, y
     // force trippy mode
     this.trippyOn = false;
+    this.liveEnergy = 1;
 
     this.blackoutColour = 0x000000;
     this.bOpacity = 0;
@@ -582,7 +584,7 @@ export default class HuesRender {
           // flash offsets blur gen by a frame
           let delta = now - blur + 1 / 30;
           this.blurDistance[axis] =
-            this.blurAmount * Math.exp(-this.blurDecay * delta);
+            this.blurAmount * this.liveEnergy * Math.exp(-this.blurDecay * delta);
         } else {
           // rare race when song loading is slow
           this.blurDistance[axis] = 0;
@@ -812,6 +814,10 @@ export default class HuesRender {
       this.doTrippy(axis, bank);
     }
     this.needsRedraw = true;
+  }
+
+  setLiveEnergy(x: number) {
+    this.liveEnergy = Math.max(0.25, x);
   }
 
   doXBlur(bank: number) {

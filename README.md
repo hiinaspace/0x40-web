@@ -87,6 +87,24 @@ There are two special settings here:
 - Anything given as `packs` or `respacks` will be appended to the respacks
   specified in the `defaults` object, as opposed to overwriting them.
 
+## Live Input Mode (MVP)
+
+You can switch the visual driver from chart/timeline beats to live browser input:
+
+- URL toggle: add `?live=1`
+- Runtime toggle: press `v` to switch between chart mode and live mode
+
+When live mode is enabled:
+
+- Click/tap anywhere or press `Space`: trigger a beat impulse
+- Mouse wheel / trackpad scroll or `-` / `=`: lower/raise energy
+- `c`: next colour palette set
+- `s`: next silhouette/image
+- `r`: randomize palette + silhouette + energy
+
+In live mode, chart beat data is ignored and music is silenced.
+When you toggle back to chart mode, the previous mute state is restored.
+
 ## Building
 
 Install [Node.js](https://nodejs.org/en/). I currently use v18, but it should
